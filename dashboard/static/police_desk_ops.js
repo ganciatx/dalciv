@@ -318,14 +318,6 @@
         layers: [{ url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", opts: { className: "osm-dark-tiles" } }],
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       },
-      {
-        name: "CARTO",
-        layers: [
-          { url: "https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", opts: { subdomains: "abcd" } },
-          { url: "https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", opts: { subdomains: "abcd", pane: "shadowPane" } },
-        ],
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &middot; <a href="https://carto.com/attributions">CARTO</a>',
-      },
     ];
 
     let providerIdx = -1;
