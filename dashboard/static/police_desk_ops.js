@@ -300,39 +300,79 @@
       zoomControl: false,
       attributionControl: true,
     });
-    const cartoAttribution =
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &middot; <a href="https://carto.com/attributions">CARTO</a>';
-    const baseLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", {
-      attribution: cartoAttribution,
-      subdomains: "abcd",
-      maxZoom: 19,
-    }).addTo(map);
-    const labelLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
-      maxZoom: 19,
-      pane: "shadowPane",
-    }).addTo(map);
-
-    // If CARTO rejects tile requests (expired/revoked access, outage), fall back to
-    // keyless OpenStreetMap tiles, darkened with a CSS filter to match the theme.
-    let tileErrors = 0;
-    let tileLoaded = false;
-    let fellBack = false;
-    baseLayer.on("tileload", () => {
-      tileLoaded = true;
-    });
-    baseLayer.on("tileerror", () => {
-      tileErrors += 1;
-      if (fellBack || tileLoaded || tileErrors < 3) return;
-      fellBack = true;
-      map.removeLayer(baseLayer);
-      map.removeLayer(labelLayer);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    /* Keyless basemap providers, tried in order. A provider is abandoned when its
+       tiles error out, or when none arrive within TILE_TIMEOUT_MS (e.g. an
+       expired key answers with something that is not a usable tile). */
+    const TILE_TIMEOUT_MS = 6000;
+    const providers = [
+      {
+        name: "Esri Dark Gray",
+        layers: [
+          { url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", opts: { maxNativeZoom: 16 } },
+          { url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", opts: { maxNativeZoom: 16, pane: "shadowPane" } },
+        ],
+        attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors",
+      },
+      {
+        name: "OpenStreetMap",
+        layers: [{ url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", opts: { className: "osm-dark-tiles" } }],
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 19,
-        className: "osm-dark-tiles",
-      }).addTo(map);
-    });
+      },
+      {
+        name: "CARTO",
+        layers: [
+          { url: "https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", opts: { subdomains: "abcd" } },
+          { url: "https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", opts: { subdomains: "abcd", pane: "shadowPane" } },
+        ],
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &middot; <a href="https://carto.com/attributions">CARTO</a>',
+      },
+    ];
+
+    let providerIdx = -1;
+    let activeLayers = [];
+    let watchdog = null;
+
+    const useProvider = (idx) => {
+      activeLayers.forEach((l) => map.removeLayer(l));
+      activeLayers = [];
+      clearTimeout(watchdog);
+      if (idx >= providers.length) {
+        console.warn("No basemap provider produced tiles; showing markers on a blank map.");
+        document.getElementById("map")?.classList.add("no-tiles");
+        return;
+      }
+      providerIdx = idx;
+      const prov = providers[idx];
+      let loaded = false;
+      let errors = 0;
+      const advance = () => {
+        if (providerIdx === idx) useProvider(idx + 1);
+      };
+      prov.layers.forEach((spec, i) => {
+        const layer = L.tileLayer(spec.url, {
+          maxZoom: 19,
+          attribution: i === 0 ? prov.attribution : "",
+          crossOrigin: false,
+          referrerPolicy: "strict-origin-when-cross-origin",
+          ...spec.opts,
+        }).addTo(map);
+        if (i === 0) {
+          layer.on("tileload", () => {
+            loaded = true;
+            clearTimeout(watchdog);
+          });
+          layer.on("tileerror", () => {
+            errors += 1;
+            if (!loaded && errors >= 3) advance();
+          });
+        }
+        activeLayers.push(layer);
+      });
+      watchdog = setTimeout(() => {
+        if (!loaded) advance();
+      }, TILE_TIMEOUT_MS);
+    };
+    useProvider(0);
     clusterLayerGroup = L.layerGroup().addTo(map);
   }
 
