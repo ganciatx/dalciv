@@ -2,12 +2,11 @@ import { Hero } from "@/components/Hero";
 import { Services } from "@/components/Services";
 import { AppGrid } from "@/components/AppCard";
 import { BlogGrid } from "@/components/BlogCard";
-import { ContactCTA } from "@/components/ContactCTA";
 import { SectionHeading } from "@/components/Services";
 import { getFeaturedApps, sections } from "@/lib/content";
 import { getLatestPosts } from "@/lib/blog";
 
-/** Landing page — hero, services, featured apps, latest blog posts, contact CTA */
+/** Landing page — hero, services, featured apps, latest blog posts */
 export default function HomePage() {
   const featuredApps = getFeaturedApps();
   const latestPosts = getLatestPosts(3);
@@ -39,8 +38,6 @@ export default function HomePage() {
           <BlogGrid posts={latestPosts} showViewAll />
         </div>
       </section>
-
-      <ContactCTA />
     </>
   );
 }

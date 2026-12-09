@@ -7,7 +7,7 @@ const navLinks = [
   { href: "/blog", label: "Blog" },
 ];
 
-/** Site-wide header with navigation and contact CTA */
+/** Site-wide header with navigation */
 export function Header() {
   return (
     <header className="sticky top-0 z-50 border-b border-stone-200/80 bg-[#FAFAF8]/90 backdrop-blur-md">
@@ -29,12 +29,6 @@ export function Header() {
               {link.label}
             </Link>
           ))}
-          <a
-            href={`mailto:${siteConfig.email}`}
-            className="rounded-full bg-stone-900 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-stone-700"
-          >
-            Contact
-          </a>
         </nav>
       </div>
     </header>

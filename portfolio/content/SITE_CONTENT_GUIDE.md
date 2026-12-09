@@ -16,11 +16,10 @@ All non-blog copy lives in **`content/site.yaml`**. Blog posts stay in `content/
 
 | Key | Used on |
 |-----|---------|
-| `site` | Hero, header, footer, meta title/description, contact email |
+| `site` | Hero, header, footer, meta title/description |
 | `sections.services` | “What I Do” heading and intro (`description` falls back to `site.bio` when empty) |
 | `sections.sideProjects` | Featured apps block on the home page |
 | `sections.blog` | “Latest Content” block |
-| `sections.contact` | Bottom contact CTA |
 | `sections.hero` | Hero button labels and link |
 | `services` | Expertise cards under “What I Do” |
 | `apps` | `/apps` catalog and homepage featured grid (`featured: true`) |

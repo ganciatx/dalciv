@@ -23,12 +23,6 @@ export function Hero() {
 
         <div className="mt-10 flex flex-wrap gap-4">
           <a
-            href={`mailto:${siteConfig.email}`}
-            className="inline-flex items-center rounded-full bg-stone-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-stone-700"
-          >
-            {sections.hero.primaryCta}
-          </a>
-          <a
             href={sections.hero.secondaryHref}
             className="inline-flex items-center rounded-full border border-stone-300 px-6 py-3 text-sm font-medium text-stone-700 transition-colors hover:border-stone-400 hover:bg-stone-100"
           >

@@ -6,13 +6,11 @@ site:
   location: United States
   bio: I combine business strategy, user research, and hands-on building to turn ideas
     into products. From MVPs to scale, I focus on solving real problems for real users.
-  email: hello@example.com
   social:
     linkedin: https://linkedin.com/in/jackson-echols
     github: https://github.com/ganciatx
 sections:
   hero:
-    primaryCta: Let's connect
     secondaryCta: My side projects
     secondaryHref: '#side-projects'
   services:
@@ -29,11 +27,6 @@ sections:
     label: Writing
     title: Latest Content
     description: Thoughts on topics I find interesting.
-  contact:
-    label: Let's talk
-    title: Looking for an ear?
-    description: I'm not a consultant, but I enjoy speaking to like-minded (or not)
-      people. Drop me a line and let's figure out what to discuss.
 services:
 - title: Product Management
   description: Discovering products that are valuable, feasible, and usable by bridging

@@ -32,7 +32,6 @@ def render_site_header(site: dict[str, Any] | None = None) -> str:
     """Static HTML header matching portfolio Header.tsx."""
     cfg = site or get_site_config()
     brand = escape(site_brand_short(cfg))
-    email = escape(str(cfg.get("email") or ""))
     return f"""<header class="site-header" role="banner">
   <div class="site-header__inner">
     <a class="site-header__brand" href="/">{brand}</a>
@@ -40,7 +39,6 @@ def render_site_header(site: dict[str, Any] | None = None) -> str:
       <a class="site-header__link" href="/">Home</a>
       <a class="site-header__link" href="/side-projects">Side Projects</a>
       <a class="site-header__link" href="/blog">Blog</a>
-      <a class="site-header__cta" href="mailto:{email}">Contact</a>
     </nav>
   </div>
 </header>"""
