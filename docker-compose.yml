@@ -3,6 +3,7 @@
 services:
   caddy:
     build: ./deploy/caddy
+    pull_policy: build
     restart: unless-stopped
     ports:
       - "80:80"
@@ -19,7 +20,10 @@ services:
         condition: service_healthy
 
   sivic:
+    # Always rebuild from the repo on deploy. Without this, `compose up` reuses the
+    # existing image and the VPS keeps serving old code after a successful deploy.
     build: .
+    pull_policy: build
     expose:
       - "8765"
     environment:
@@ -45,6 +49,7 @@ services:
 
   tally:
     build: ./deploy/tally
+    pull_policy: build
     expose:
       - "80"
     restart: unless-stopped
@@ -52,6 +57,7 @@ services:
   # Problem Frame — Next.js standalone + SQLite, served at frames.ganciatx.com.
   # Source vendored from the Problem Frame repo into apps/problem-frame.
   problem-frame:
+    pull_policy: build
     build:
       context: ./apps/problem-frame
       args:

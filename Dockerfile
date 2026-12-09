@@ -59,6 +59,9 @@ COPY dallas_legistar_scraper.py .
 COPY legistar_url_parsing.py .
 COPY apps ./apps
 COPY dashboard ./dashboard
+# Site name/social links for the shared header/footer (dashboard/site_content.py reads this;
+# without it the app silently falls back to hard-coded defaults).
+COPY portfolio/content/site.yaml ./portfolio/content/site.yaml
 COPY --from=portfolio-build /app/dashboard/static/portfolio-site ./dashboard/static/portfolio-site
 COPY --from=city-budget-simulator-build /app/dashboard/static/city-budget-simulator ./dashboard/static/city-budget-simulator
 COPY --from=time-timer-build /app/dashboard/static/time-timer ./dashboard/static/time-timer

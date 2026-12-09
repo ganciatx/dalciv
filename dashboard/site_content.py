@@ -22,7 +22,7 @@ def get_site_config() -> dict[str, Any]:
         return _fallback_site_config()
     social = site.get("social") if isinstance(site.get("social"), dict) else {}
     return {
-        "name": str(site.get("name") or "Jackson E."),
+        "name": str(site.get("name") or "ganciatx"),
         "title": str(site.get("title") or ""),
         "social": {
             "linkedin": social.get("linkedin") or "",
@@ -34,13 +34,13 @@ def get_site_config() -> dict[str, Any]:
 
 def site_brand_short(site: dict[str, Any] | None = None) -> str:
     """First token of site name — matches portfolio Header brand link."""
-    name = (site or get_site_config()).get("name", "Jackson E.")
+    name = (site or get_site_config()).get("name", "ganciatx")
     return str(name).split(" ")[0]
 
 
 def _fallback_site_config() -> dict[str, Any]:
     return {
-        "name": "Jackson E.",
+        "name": "ganciatx",
         "title": "Product Manager & Maker",
         "social": {"linkedin": "", "github": "", "twitter": ""},
     }
