@@ -40,6 +40,13 @@ Most changes you make in this project affect the **live app on the VPS**, not th
 
 ---
 
+## How deploys work (important)
+
+Hostinger's Docker Manager **cannot build images** — a `build:` section in the compose file fails to deploy.
+So the GitHub Action (`.github/workflows/deploy-hostinger.yml`) first **builds the four images and pushes them to GitHub Container Registry** (`ghcr.io/ganciatx/dalciv-*`), then deploys with `IMAGE_TAG=<commit sha>` so the VPS pulls exactly that build and recreates the containers. If a deploy shows "success" but the site is unchanged, check the `Build` job and the container's image/age in Docker Manager.
+
+---
+
 ## What “version” means here
 
 We don’t use a fancy version number on the website itself. Instead:
@@ -126,10 +133,10 @@ Use this if GitHub Actions isn’t set up or you prefer manual control.
 
 1. Log in to the VPS with SSH (credentials in Hostinger hPanel).
 2. Go to the project folder, e.g. `cd ~/sivic-scraper`
-3. Pull latest code and rebuild:
+3. Pull latest code and rebuild locally on the server (production normally uses prebuilt GHCR images):
    ```bash
    git pull
-   docker compose up -d --build
+   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
    ```
 4. Check status:
    ```bash
@@ -164,7 +171,7 @@ The full dashboard still lives on the **VPS**, not on this landing subdomain.
 | Server settings (`.env` on VPS) | N/A | Edit on server, restart | No |
 | HTTPS / Caddy config | N/A | Yes (rebuild stack) | No |
 
-If you added a new Python package, deploy **must** rebuild Docker (`docker compose up -d --build` or GitHub Action).
+If you added a new Python package, deploy **must** rebuild Docker (the GitHub Action builds and pushes the images automatically).
 
 The live app is served over **HTTPS** by **Caddy** (ports 80 and 443 on the VPS). The Python app runs only inside Docker on port 8765; visitors never connect to it directly. Certificates renew automatically. Optional: set `ACME_EMAIL` in the server `.env` for Let's Encrypt account notices.
 

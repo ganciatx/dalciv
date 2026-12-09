@@ -1,0 +1,19 @@
+# Local/manual build override. Production uses prebuilt images from GHCR (see
+# .github/workflows/deploy-hostinger.yml). Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  caddy:
+    build: ./deploy/caddy
+    pull_policy: build
+  sivic:
+    build: .
+    pull_policy: build
+  tally:
+    build: ./deploy/tally
+    pull_policy: build
+  problem-frame:
+    pull_policy: build
+    build:
+      context: ./apps/problem-frame
+      args:
+        NEXT_PUBLIC_APP_URL: "https://frames.ganciatx.com"

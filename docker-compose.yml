@@ -1,9 +1,13 @@
 # Hostinger VPS — Docker Manager / hostinger/deploy-on-vps (see HOSTINGER_DEPLOY_PLAN.md).
 # Public HTTP/HTTPS is handled by Caddy; the app listens only on the internal network.
+#
+# Hostinger's Docker Manager cannot build images (a `build:` section fails to deploy), so
+# CI builds the images, pushes them to GHCR, and deploys with IMAGE_TAG=<commit sha>.
+# For local builds:  docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
 services:
   caddy:
-    build: ./deploy/caddy
-    pull_policy: build
+    image: ghcr.io/ganciatx/dalciv-caddy:${IMAGE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "80:80"
@@ -20,10 +24,8 @@ services:
         condition: service_healthy
 
   sivic:
-    # Always rebuild from the repo on deploy. Without this, `compose up` reuses the
-    # existing image and the VPS keeps serving old code after a successful deploy.
-    build: .
-    pull_policy: build
+    image: ghcr.io/ganciatx/dalciv-sivic:${IMAGE_TAG:-latest}
+    pull_policy: always
     expose:
       - "8765"
     environment:
@@ -48,8 +50,8 @@ services:
       start_period: 40s
 
   tally:
-    build: ./deploy/tally
-    pull_policy: build
+    image: ghcr.io/ganciatx/dalciv-tally:${IMAGE_TAG:-latest}
+    pull_policy: always
     expose:
       - "80"
     restart: unless-stopped
@@ -57,12 +59,9 @@ services:
   # Problem Frame — Next.js standalone + SQLite, served at frames.ganciatx.com.
   # Source vendored from the Problem Frame repo into apps/problem-frame.
   problem-frame:
-    pull_policy: build
-    build:
-      context: ./apps/problem-frame
-      args:
-        # NEXT_PUBLIC_* is inlined at build time, so the public URL is baked here.
-        NEXT_PUBLIC_APP_URL: "https://frames.ganciatx.com"
+    # NEXT_PUBLIC_APP_URL is inlined at build time (see docker-compose.build.yml / the CI workflow).
+    image: ghcr.io/ganciatx/dalciv-problem-frame:${IMAGE_TAG:-latest}
+    pull_policy: always
     expose:
       - "3000"
     environment:

@@ -45,10 +45,12 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# System deps for Playwright Chromium + healthcheck curl
+# System deps for Playwright Chromium + healthcheck curl (libatomic1: Playwright's bundled
+# Node fails with exit 127 without it on slim images)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
+    libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
