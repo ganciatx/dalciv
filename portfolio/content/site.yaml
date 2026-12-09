@@ -118,6 +118,17 @@ apps:
   - Scoring
   featured: false
   external: true
+- slug: scrinium
+  name: Scrinium
+  description: A file explorer for macOS that makes folder sizes, sorting, and big
+    projects easier to manage than Finder.
+  url: /scrinium
+  emoji: ''
+  tags:
+  - Utility
+  - macOS
+  featured: true
+  image: /apps/Scrinium.png
 - slug: problem-frame
   name: Problem Frame
   description: 'Frame product problems: personas, evidence, outcomes, and hypotheses
@@ -129,13 +140,3 @@ apps:
   - Utility
   featured: true
   external: true
-- slug: scrinium
-  name: Scrinium
-  description: A file explorer for macOS that makes folder sizes, sorting, and big projects easier to manage than Finder.
-  url: /scrinium
-  emoji: 
-  tags:
-  - Utility
-  - macOS
-  featured: true
-  image: /apps/Scrinium.png
