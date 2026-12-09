@@ -56,7 +56,7 @@ apps:
       emoji: "⏱️"
       image: /apps/timer.png
       tags: [Utility]
-      featured: false
+      featured: true
 
   - slug: city-budget
     name: City Budget Explorer
@@ -157,8 +157,19 @@ apps:
       description: Keep track of game scores and friendly competitions with your group.
       emoji: "🔥"
       tags: [Game, Scoring]
-      featured: true
+      featured: false
       external: true
+
+  # Served by the portfolio (Next.js) at /scrinium; catalog entry only.
+  - slug: scrinium
+    name: Scrinium
+    route: /scrinium
+    type: portfolio-page
+    catalog:
+      description: A file explorer for macOS that makes folder sizes, sorting, and big projects easier to manage than Finder.
+      image: /apps/Scrinium.png
+      tags: [Utility, macOS]
+      featured: true
 
   - slug: problem-frame
     name: Problem Frame

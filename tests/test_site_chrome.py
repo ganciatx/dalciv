@@ -11,7 +11,6 @@ class SiteContentTests(unittest.TestCase):
     def test_loads_site_yaml(self):
         cfg = get_site_config()
         self.assertIn("name", cfg)
-        self.assertIn("email", cfg)
         self.assertIn("social", cfg)
 
     def test_brand_short_uses_first_token(self):
@@ -24,7 +23,7 @@ class SiteChromeTests(unittest.TestCase):
         html = render_site_header()
         self.assertIn('class="site-header"', html)
         self.assertIn('href="/side-projects"', html)
-        self.assertIn("Contact", html)
+        self.assertNotIn("mailto:", html)
 
     def test_render_footer_contains_social_when_configured(self):
         cfg = get_site_config()

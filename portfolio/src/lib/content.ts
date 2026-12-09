@@ -13,7 +13,6 @@ export interface SiteConfig {
   tagline: string;
   location: string;
   bio: string;
-  email: string;
   social: {
     linkedin?: string;
     github?: string;
@@ -45,7 +44,6 @@ export interface SectionCopy {
 }
 
 export interface HeroCopy {
-  primaryCta: string;
   secondaryCta: string;
   secondaryHref: string;
 }
@@ -55,7 +53,6 @@ export interface SiteSections {
   services: SectionCopy;
   sideProjects: SectionCopy;
   blog: SectionCopy;
-  contact: SectionCopy;
 }
 
 interface SiteYaml {
@@ -65,7 +62,6 @@ interface SiteYaml {
     services: Omit<SectionCopy, "description"> & { description?: string };
     sideProjects: SectionCopy;
     blog: SectionCopy;
-    contact: SectionCopy;
   };
   services: Service[];
   apps: App[];
@@ -102,7 +98,6 @@ export const sections: SiteSections = {
   services: resolveSection(data.sections.services, data.site.bio),
   sideProjects: data.sections.sideProjects,
   blog: data.sections.blog,
-  contact: data.sections.contact,
 };
 
 export const services: Service[] = data.services;

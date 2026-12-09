@@ -4,7 +4,7 @@ A personal portfolio website with a landing page, blog, and apps catalog. Built 
 
 ## Features
 
-- **Landing page** — Bold hero intro, expertise grid, featured apps, latest blog posts, contact CTA
+- **Landing page** — Bold hero intro, expertise grid, featured apps, latest blog posts
 - **Apps catalog** (`/apps`) — Showcase all your products with tags and direct links
 - **Blog** (`/blog`) — Markdown-powered posts with categories, dates, and static generation
 - **Fully customizable** — All content lives in config files and markdown, no code changes needed

@@ -627,3 +627,8 @@ html, body { margin: 0; padding: 0; background: var(--bg-0); color: var(--fg-1);
     grid-template-rows: 1fr;
   }
 }
+
+/* Fallback basemap: darken standard OSM tiles to match the dark UI. */
+.leaflet-tile-pane .osm-dark-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6);
+}

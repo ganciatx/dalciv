@@ -4,7 +4,6 @@ Fetch Dallas Police Active Calls from Socrata, geocode block/location, expose ma
 from __future__ import annotations
 
 import json
-import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,8 +16,6 @@ from urllib.parse import urlencode
 import requests
 
 from dashboard.call_type_glossary import describe_call_type
-
-logger = logging.getLogger(__name__)
 
 # Socrata SODA 2.x resource endpoint (public dataset).
 SOCRATA_DATASET_ID = "9fxf-t2tr"
@@ -163,24 +160,6 @@ def _socrata_headers() -> dict[str, str]:
     return headers
 
 
-def _socrata_get(url: str, timeout: int) -> requests.Response:
-    """GET from Socrata; if the app token is rejected (expired/revoked), retry without it.
-
-    The dataset is public, so anonymous requests still work (lower rate limit).
-    """
-    resp = requests.get(url, headers=_socrata_headers(), timeout=timeout)
-    if resp.status_code in (401, 403) and os.environ.get("SOCRATA_APP_TOKEN", "").strip():
-        logger.warning(
-            "Socrata rejected SOCRATA_APP_TOKEN (HTTP %s); retrying without it. "
-            "Rotate the token to restore higher rate limits.",
-            resp.status_code,
-        )
-        headers = _socrata_headers()
-        headers.pop("X-App-Token", None)
-        resp = requests.get(url, headers=headers, timeout=timeout)
-    return resp
-
-
 def fetch_active_calls(limit: int = 500) -> list[dict[str, Any]]:
     """Pull active calls from Dallas Open Data (SODA 2.x)."""
     params = {
@@ -188,7 +167,7 @@ def fetch_active_calls(limit: int = 500) -> list[dict[str, Any]]:
         "$order": "time DESC",
     }
     url = f"{SOCRATA_RESOURCE_URL}?{urlencode(params)}"
-    resp = _socrata_get(url, 45)
+    resp = requests.get(url, headers=_socrata_headers(), timeout=45)
     try:
         from .command_center import PAGE_POLICE, record_upstream_call
 
@@ -210,7 +189,7 @@ def fetch_active_calls(limit: int = 500) -> list[dict[str, Any]]:
 def fetch_dataset_meta() -> dict[str, Any]:
     """Optional upstream ``rowsUpdatedAt`` for staleness hints in the UI."""
     try:
-        resp = _socrata_get(SOCRATA_VIEW_META_URL, 20)
+        resp = requests.get(SOCRATA_VIEW_META_URL, headers=_socrata_headers(), timeout=20)
         try:
             from .command_center import PAGE_POLICE, record_upstream_call
 

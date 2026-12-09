@@ -15,7 +15,7 @@
 
 ## What's Built
 
-- **Landing page** (`/`) — Hero, services grid, featured side projects, latest blog posts, contact CTA
+- **Landing page** (`/`) — Hero, services grid, featured side projects, latest blog posts
 - **Side projects** (`/apps`) — DalCiv civic tools with on-site links; Tally opens externally
 - **Blog** (`/blog`) — Post index with category tags and dates
 - **Blog posts** (`/blog/[slug]`) — Markdown-powered articles with static generation

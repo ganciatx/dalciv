@@ -24,7 +24,6 @@ def get_site_config() -> dict[str, Any]:
     return {
         "name": str(site.get("name") or "Jackson E."),
         "title": str(site.get("title") or ""),
-        "email": str(site.get("email") or "hello@example.com"),
         "social": {
             "linkedin": social.get("linkedin") or "",
             "github": social.get("github") or "",
@@ -43,6 +42,5 @@ def _fallback_site_config() -> dict[str, Any]:
     return {
         "name": "Jackson E.",
         "title": "Product Manager & Maker",
-        "email": "hello@example.com",
         "social": {"linkedin": "", "github": "", "twitter": ""},
     }
