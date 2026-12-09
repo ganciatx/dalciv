@@ -296,17 +296,39 @@
       zoomControl: false,
       attributionControl: true,
     });
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", {
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &middot; <a href="https://carto.com/attributions">CARTO</a>',
+    const cartoAttribution =
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &middot; <a href="https://carto.com/attributions">CARTO</a>';
+    const baseLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", {
+      attribution: cartoAttribution,
       subdomains: "abcd",
       maxZoom: 19,
     }).addTo(map);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
+    const labelLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
       subdomains: "abcd",
       maxZoom: 19,
       pane: "shadowPane",
     }).addTo(map);
+
+    // If CARTO rejects tile requests (expired/revoked access, outage), fall back to
+    // keyless OpenStreetMap tiles, darkened with a CSS filter to match the theme.
+    let tileErrors = 0;
+    let tileLoaded = false;
+    let fellBack = false;
+    baseLayer.on("tileload", () => {
+      tileLoaded = true;
+    });
+    baseLayer.on("tileerror", () => {
+      tileErrors += 1;
+      if (fellBack || tileLoaded || tileErrors < 3) return;
+      fellBack = true;
+      map.removeLayer(baseLayer);
+      map.removeLayer(labelLayer);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19,
+        className: "osm-dark-tiles",
+      }).addTo(map);
+    });
     clusterLayerGroup = L.layerGroup().addTo(map);
   }
 
