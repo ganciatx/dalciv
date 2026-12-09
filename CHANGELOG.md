@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- **Police map UX redesign** (map-UX principles: Fitts, Hick, Jakob, Miller, Tesler, Gestalt):
+  - Top bar is now just search + priority chips; the chips double as the legend (same color, name and live count as the map and feed). Division, hide-routine, hotspot boxes and legend moved into one **Filters** popover.
+  - 44px zoom and "fit to calls" controls on the right edge; +/- hidden on touch (pinch to zoom). `/` or Cmd/Ctrl+K focuses search, Enter jumps to the best match, Esc closes overlays, clear (x) button added.
+  - Routine (P3/P4) calls collapse into count bubbles below zoom 14; urgent, newsworthy and selected calls stay individual, with code labels. Feed shows 7 routine rows then "Show N more"; alert banner shows one alert with "+N more".
+  - Status line simplified ("64 active · 155 units · Updated 12s ago"); unmapped/alert counts only appear when non-zero.
+  - Fixed layout so the map controls, status and legend are never clipped below the fold; the details card no longer auto-opens on load; mobile layout protects the map.
+
 ### Security
 
 - **C1 — Ops auth:** `OPS_API_TOKEN` required for `/command`, `/api/command`, scraper start/stop/summarize, and meeting-recap analyze (`X-Ops-Token` / Bearer / `?ops_token=`). Fail closed when unset.

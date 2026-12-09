@@ -32,6 +32,13 @@ def _goto_police(page, base: str) -> None:
     )
 
 
+def _open_filters(page) -> None:
+    """Secondary controls live in the Filters popover (progressive disclosure)."""
+    if page.locator("#filters-panel").is_hidden():
+        page.click("#toggle-filters")
+        page.wait_for_selector("#filters-panel", state="visible")
+
+
 def test_police_page_loads_map_and_feed(browser_page):
     page, base = browser_page
     _goto_police(page, base)
@@ -61,6 +68,7 @@ def test_cluster_toggle_clears_boxes(browser_page):
     page, base = browser_page
     _goto_police(page, base)
 
+    _open_filters(page)
     clusters_btn = page.locator("#toggle-clusters")
     assert "on" in (clusters_btn.get_attribute("class") or "")
 
@@ -98,6 +106,7 @@ def test_legend_and_rail_toggles(browser_page):
     legend = page.locator("#map-legend")
     assert legend.is_visible()
 
+    _open_filters(page)
     page.click("#toggle-legend")
     page.wait_for_timeout(200)
     assert legend.is_hidden()
@@ -153,6 +162,7 @@ def test_hide_routine_filter(browser_page):
     page, base = browser_page
     _goto_police(page, base)
 
+    _open_filters(page)
     hide_btn = page.locator("#hide-routine")
     assert "on" in (hide_btn.get_attribute("class") or "")
 
@@ -165,3 +175,53 @@ def test_hide_routine_filter(browser_page):
         hide_btn.click()
         page.wait_for_timeout(300)
         assert page.locator(".inc-row .chip.solid-p4").count() >= 0
+
+
+def test_filters_panel_is_progressive_disclosure(browser_page):
+    page, base = browser_page
+    _goto_police(page, base)
+
+    assert page.locator("#filters-panel").is_hidden()
+    assert page.locator("#toggle-filters").get_attribute("aria-expanded") == "false"
+    page.click("#toggle-filters")
+    assert page.locator("#filters-panel").is_visible()
+    assert page.locator("#toggle-filters").get_attribute("aria-expanded") == "true"
+    page.keyboard.press("Escape")
+    assert page.locator("#filters-panel").is_hidden()
+
+
+def test_priority_chips_show_counts_and_pressed_state(browser_page):
+    page, base = browser_page
+    _goto_police(page, base)
+
+    chip = page.locator('button[data-pri="1"]')
+    assert chip.get_attribute("aria-pressed") == "true"
+    chip.click()
+    assert chip.get_attribute("aria-pressed") == "false"
+    chip.click()
+    assert chip.get_attribute("aria-pressed") == "true"
+    assert page.locator("#pri-count-1").inner_text().isdigit()
+
+
+def test_slash_focuses_search_and_clear_button(browser_page):
+    page, base = browser_page
+    _goto_police(page, base)
+
+    page.keyboard.press("/")
+    assert page.evaluate("document.activeElement?.id") == "search-input"
+    page.keyboard.type("zzzz")
+    assert page.locator("#search-clear").is_visible()
+    page.click("#search-clear")
+    assert page.locator("#search-input").input_value() == ""
+    assert page.locator("#search-clear").is_hidden()
+
+
+def test_zoom_and_fit_controls_are_large_targets(browser_page):
+    page, base = browser_page
+    _goto_police(page, base)
+
+    for sel in ("#zoom-in", "#zoom-out", "#btn-fit"):
+        box = page.locator(sel).bounding_box()
+        if box is None:  # zoom buttons are hidden on touch devices
+            continue
+        assert box["width"] >= 40 and box["height"] >= 40
