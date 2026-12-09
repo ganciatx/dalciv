@@ -37,6 +37,8 @@
     showClusters: loadBoolPref(PREF_CLUSTERS, true),
     showLegend: loadBoolPref(PREF_LEGEND, true),
     showRail: loadBoolPref(PREF_RAIL, true),
+    feedExpanded: false,
+    alertsExpanded: false,
   };
 
   let map;
@@ -183,11 +185,13 @@
     return inc.flag === "hot" || inc.pri === 1 || inc.unitCount >= 5;
   }
 
-  function visibleIncidents() {
+  function visibleIncidents(forCounts) {
     const q = state.query.trim().toLowerCase();
     return state.calls.filter((inc) => {
-      if (state.priorities.length && !state.priorities.includes(inc.pri)) return false;
-      if (state.hideRoutine && inc.pri >= 4) return false;
+      if (!forCounts) {
+        if (state.priorities.length && !state.priorities.includes(inc.pri)) return false;
+        if (state.hideRoutine && inc.pri >= 4) return false;
+      }
       if (state.division && inc.div !== state.division) return false;
       if (
         q &&
@@ -296,39 +300,79 @@
       zoomControl: false,
       attributionControl: true,
     });
-    const cartoAttribution =
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &middot; <a href="https://carto.com/attributions">CARTO</a>';
-    const baseLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", {
-      attribution: cartoAttribution,
-      subdomains: "abcd",
-      maxZoom: 19,
-    }).addTo(map);
-    const labelLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
-      maxZoom: 19,
-      pane: "shadowPane",
-    }).addTo(map);
-
-    // If CARTO rejects tile requests (expired/revoked access, outage), fall back to
-    // keyless OpenStreetMap tiles, darkened with a CSS filter to match the theme.
-    let tileErrors = 0;
-    let tileLoaded = false;
-    let fellBack = false;
-    baseLayer.on("tileload", () => {
-      tileLoaded = true;
-    });
-    baseLayer.on("tileerror", () => {
-      tileErrors += 1;
-      if (fellBack || tileLoaded || tileErrors < 3) return;
-      fellBack = true;
-      map.removeLayer(baseLayer);
-      map.removeLayer(labelLayer);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    /* Keyless basemap providers, tried in order. A provider is abandoned when its
+       tiles error out, or when none arrive within TILE_TIMEOUT_MS (e.g. an
+       expired key answers with something that is not a usable tile). */
+    const TILE_TIMEOUT_MS = 6000;
+    const providers = [
+      {
+        name: "Esri Dark Gray",
+        layers: [
+          { url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", opts: { maxNativeZoom: 16 } },
+          { url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", opts: { maxNativeZoom: 16, pane: "shadowPane" } },
+        ],
+        attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors",
+      },
+      {
+        name: "OpenStreetMap",
+        layers: [{ url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", opts: { className: "osm-dark-tiles" } }],
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 19,
-        className: "osm-dark-tiles",
-      }).addTo(map);
-    });
+      },
+      {
+        name: "CARTO",
+        layers: [
+          { url: "https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", opts: { subdomains: "abcd" } },
+          { url: "https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", opts: { subdomains: "abcd", pane: "shadowPane" } },
+        ],
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &middot; <a href="https://carto.com/attributions">CARTO</a>',
+      },
+    ];
+
+    let providerIdx = -1;
+    let activeLayers = [];
+    let watchdog = null;
+
+    const useProvider = (idx) => {
+      activeLayers.forEach((l) => map.removeLayer(l));
+      activeLayers = [];
+      clearTimeout(watchdog);
+      if (idx >= providers.length) {
+        console.warn("No basemap provider produced tiles; showing markers on a blank map.");
+        document.getElementById("map")?.classList.add("no-tiles");
+        return;
+      }
+      providerIdx = idx;
+      const prov = providers[idx];
+      let loaded = false;
+      let errors = 0;
+      const advance = () => {
+        if (providerIdx === idx) useProvider(idx + 1);
+      };
+      prov.layers.forEach((spec, i) => {
+        const layer = L.tileLayer(spec.url, {
+          maxZoom: 19,
+          attribution: i === 0 ? prov.attribution : "",
+          crossOrigin: false,
+          referrerPolicy: "strict-origin-when-cross-origin",
+          ...spec.opts,
+        }).addTo(map);
+        if (i === 0) {
+          layer.on("tileload", () => {
+            loaded = true;
+            clearTimeout(watchdog);
+          });
+          layer.on("tileerror", () => {
+            errors += 1;
+            if (!loaded && errors >= 3) advance();
+          });
+        }
+        activeLayers.push(layer);
+      });
+      watchdog = setTimeout(() => {
+        if (!loaded) advance();
+      }, TILE_TIMEOUT_MS);
+    };
+    useProvider(0);
     clusterLayerGroup = L.layerGroup().addTo(map);
   }
 
@@ -350,7 +394,14 @@
     if (showRailFab) showRailFab.hidden = state.showRail;
   }
 
-  function markerHtml(inc, selected) {
+  /* Miller's Law: keep the number of simultaneous map elements small.
+     Below this zoom, routine (P3/P4) calls collapse into count bubbles;
+     urgent, newsworthy and selected calls always stay individual. */
+  const GROUP_BELOW_ZOOM = 14;
+  const LABEL_FROM_ZOOM = 12;
+  const GROUP_CELL_PX = 52;
+
+  function markerHtml(inc, selected, showLabel) {
     const size =
       inc.unitCount >= 5 ? 22 : inc.unitCount >= 3 ? 16 : inc.pri <= 2 ? 12 : 9;
     const hot = isHot(inc);
@@ -360,42 +411,123 @@
         <div class="mk p${inc.pri}" style="width:${size}px;height:${size}px;"></div>
         ${hot ? `<div class="mk-halo" style="color:var(--p1);width:${size + 18}px;height:${size + 18}px;left:50%;top:50%;transform:translate(-50%,-50%);"></div>` : ""}
         ${selected ? `<div class="mk-ring" style="color:${ringColor};width:${size + 14}px;height:${size + 14}px;left:50%;top:50%;transform:translate(-50%,-50%);"></div>` : ""}
+        ${showLabel ? `<div class="mk-label p${inc.pri}" style="left:${size / 2 + 6}px">${esc(inc.code)}</div>` : ""}
       </div>`;
   }
 
-  function makeMarkerIcon(inc, selected) {
+  function makeMarkerIcon(inc, selected, showLabel) {
     return L.divIcon({
       className: "",
-      html: markerHtml(inc, selected),
+      html: markerHtml(inc, selected, showLabel),
       iconSize: [0, 0],
       iconAnchor: [0, 0],
     });
   }
 
-  /** Incremental marker sync — add/update/remove by incident id (avoids full rebuild). */
+  function makeGroupIcon(items) {
+    const n = items.length;
+    const pri = Math.min(...items.map((i) => i.pri));
+    const size = n >= 20 ? 40 : n >= 8 ? 34 : 28;
+    return L.divIcon({
+      className: "",
+      html: `<div class="mk-group p${pri}" style="width:${size}px;height:${size}px;">${n}</div>`,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+  }
+
+  /** Decide which markers exist at the current zoom: Map<key, spec>. */
+  function buildMarkerSpecs(mapped) {
+    const z = map.getZoom();
+    const specs = new Map();
+    const grouping = z < GROUP_BELOW_ZOOM;
+    const deg = (GROUP_CELL_PX * 360) / (256 * Math.pow(2, z));
+    const cells = {};
+    mapped.forEach((inc) => {
+      const solo = !grouping || inc.pri <= 2 || isHot(inc) || inc.id === state.selectedId;
+      if (solo) {
+        specs.set(inc.id, { kind: "inc", inc });
+        return;
+      }
+      const key = `${Math.floor(inc.lat / deg)}:${Math.floor(inc.lng / deg)}`;
+      (cells[key] = cells[key] || []).push(inc);
+    });
+    Object.entries(cells).forEach(([key, items]) => {
+      if (items.length === 1) specs.set(items[0].id, { kind: "inc", inc: items[0] });
+      else specs.set(`g:${key}`, { kind: "group", items });
+    });
+    return specs;
+  }
+
+  /** Incremental marker sync — add/update/remove by key (avoids full rebuild). */
   function renderMarkers(list) {
     const mapped = list.filter((i) => i.mapped);
-    const nextIds = new Set(mapped.map((i) => i.id));
+    const specs = buildMarkerSpecs(mapped);
+    const labelsOn = map.getZoom() >= LABEL_FROM_ZOOM;
 
-    Object.keys(markers).forEach((id) => {
-      if (!nextIds.has(id)) {
-        map.removeLayer(markers[id]);
-        delete markers[id];
+    Object.keys(markers).forEach((key) => {
+      if (!specs.has(key)) {
+        map.removeLayer(markers[key].marker);
+        delete markers[key];
       }
     });
 
-    mapped.forEach((inc) => {
-      const selected = inc.id === state.selectedId;
-      const latLng = [inc.lat, inc.lng];
-      const existing = markers[inc.id];
+    specs.forEach((spec, key) => {
+      if (markers[key]) markers[key].spec = spec; // click handlers read the latest spec
+      let sig;
+      let latLng;
+      let icon;
+      let title;
+      let z = 0;
+      if (spec.kind === "inc") {
+        const inc = spec.inc;
+        const selected = inc.id === state.selectedId;
+        const showLabel = labelsOn && (selected || isHot(inc));
+        sig = `i|${inc.pri}|${inc.unitCount}|${isHot(inc)}|${selected}|${showLabel}|${inc.code}`;
+        latLng = [inc.lat, inc.lng];
+        title = `${inc.code} — ${inc.type} (P${inc.pri})`;
+        z = (5 - inc.pri) * 100 + (selected ? 1000 : 0);
+        const existing = markers[key];
+        if (existing && existing.sig === sig) {
+          existing.marker.setLatLng(latLng);
+          return;
+        }
+        icon = makeMarkerIcon(inc, selected, showLabel);
+      } else {
+        const items = spec.items;
+        sig = `g|${items.length}|${Math.min(...items.map((i) => i.pri))}`;
+        latLng = [
+          items.reduce((n, i) => n + i.lat, 0) / items.length,
+          items.reduce((n, i) => n + i.lng, 0) / items.length,
+        ];
+        title = `${items.length} routine calls — zoom in`;
+        const existing = markers[key];
+        if (existing && existing.sig === sig) {
+          existing.marker.setLatLng(latLng);
+          return;
+        }
+        icon = makeGroupIcon(items);
+      }
+
+      const existing = markers[key];
       if (existing) {
-        existing.setLatLng(latLng);
-        existing.setIcon(makeMarkerIcon(inc, selected));
+        existing.marker.setLatLng(latLng);
+        existing.marker.setIcon(icon);
+        existing.marker.setZIndexOffset(z);
+        existing.sig = sig;
         return;
       }
-      const marker = L.marker(latLng, { icon: makeMarkerIcon(inc, selected) }).addTo(map);
-      marker.on("click", () => selectIncident(inc.id));
-      markers[inc.id] = marker;
+      const marker = L.marker(latLng, { icon, title, alt: title, riseOnHover: true, zIndexOffset: z }).addTo(map);
+      if (spec.kind === "inc") {
+        marker.on("click", () => selectIncident(spec.inc.id));
+      } else {
+        marker.on("click", () => {
+          const items = (markers[key]?.spec || spec).items;
+          const b = L.latLngBounds(items.map((i) => [i.lat, i.lng]));
+          map.flyToBounds(b, { padding: [80, 80], maxZoom: GROUP_BELOW_ZOOM + 1 });
+        });
+      }
+      markers[key] = { marker, sig, spec };
     });
 
     if (clusterLayerGroup) clusterLayerGroup.clearLayers();
@@ -444,28 +576,49 @@
   }
 
   /* ── render UI sections ──────────────────────────────── */
+  function agoText(sec) {
+    if (!state.lastFetchedAt) return "loading…";
+    if (sec < 5) return "just now";
+    if (sec < 60) return `${sec}s ago`;
+    return `${Math.floor(sec / 60)}m ago`;
+  }
+
+  /** Tesler's Law: the system carries the complexity; show only what the user needs. */
   function renderMapStats() {
     const s = stats();
     const alertN = buildAlerts().filter((a) => !state.dismissedAlerts.includes(a.id)).length;
-    document.getElementById("map-stats").innerHTML = `
+    const el = document.getElementById("map-stats");
+    el.innerHTML = `
       <span class="row gap-1" style="align-items:center"><span class="sdot live ${state.refreshing ? "" : "dim"}"></span><span class="t-mono" style="color:var(--fg-0);font-weight:600">LIVE</span></span>
-      <span class="t-mono">${s.totalActive} active</span>
-      <span style="color:var(--fg-4)">·</span>
-      <span class="t-mono">${s.totalUnits} units</span>
-      <span style="color:var(--fg-4)">·</span>
-      <span class="t-mono" style="color:${alertN ? "var(--warn)" : "var(--fg-3)"}">${alertN} alert${alertN === 1 ? "" : "s"}</span>
-      <span style="color:var(--fg-4)">·</span>
-      <span class="t-mono" style="color:var(--fg-3)">${s.unmapped} unmapped</span>
-      <span style="color:var(--fg-4)">·</span>
-      <span class="t-mono" style="color:var(--fg-3)">fetched ${s.fetchedAt} (${s.lagSec}s)</span>
-      <span style="flex:1"></span>
-      <button type="button" class="btn ghost sm" id="btn-refresh" title="Refresh">${Ic.refresh()}</button>
-      <button type="button" class="btn ghost sm" id="btn-fit">${Ic.scope()} Fit</button>
+      <span class="t-mono"><b class="stat-n">${s.totalActive}</b> active</span>
+      <span class="t-mono"><b class="stat-n">${s.totalUnits}</b> units</span>
+      ${alertN ? `<span class="t-mono" style="color:var(--warn)">${alertN} alert${alertN === 1 ? "" : "s"}</span>` : ""}
+      ${s.unmapped ? `<span class="t-mono stat-unmapped" style="color:var(--fg-3)" title="Address could not be placed on the map; these calls are still in the feed.">${s.unmapped} not on map</span>` : ""}
+      <span class="t-mono stat-ago" style="color:var(--fg-3)" title="Last fetched ${esc(s.fetchedAt)}">Updated ${agoText(s.lagSec)}</span>
+      <button type="button" class="btn ghost ctl-sm" id="btn-refresh" title="Refresh now" aria-label="Refresh now">${Ic.refresh()}</button>
     `;
     document.getElementById("btn-refresh")?.addEventListener("click", () =>
       loadCalls({ force: true })
     );
-    document.getElementById("btn-fit")?.addEventListener("click", () => fitMap(visibleIncidents()));
+  }
+
+  /** Priority chips double as the legend: color + name + live count. */
+  function renderPriorityCounts() {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    visibleIncidents(true).forEach((i) => {
+      counts[i.pri] = (counts[i.pri] || 0) + 1;
+    });
+    [1, 2, 3, 4].forEach((p) => {
+      const el = document.getElementById(`pri-count-${p}`);
+      if (el) el.textContent = counts[p];
+    });
+    document.querySelector('.pri-btn[data-pri="4"]')?.classList.toggle("routine-hidden", state.hideRoutine);
+    const n = (state.division ? 1 : 0) + (state.hideRoutine ? 0 : 1);
+    const badge = document.getElementById("filters-badge");
+    if (badge) {
+      badge.hidden = !n;
+      badge.textContent = String(n);
+    }
   }
 
   function buildAlerts() {
@@ -490,20 +643,31 @@
       return;
     }
     el.hidden = false;
-    el.innerHTML = alerts
+    // Hick/Miller: one alert at a time, the rest behind a "+N more" disclosure.
+    const shown = state.alertsExpanded ? alerts : alerts.slice(0, 1);
+    const more = alerts.length - shown.length;
+    el.innerHTML = shown
       .map(
-        (a) => `
+        (a, i) => `
       <div class="alert-row ${a.kind}">
         <span class="chip" style="background:${a.kind === "danger" ? "var(--p1)" : "var(--warn)"};color:${a.kind === "danger" ? "#1a0606" : "#1a1503"};border:0;font-weight:700">${esc(a.ruleLabel)}</span>
-        <span class="t-h1" style="font-size:14px;color:var(--fg-0)">${esc(a.title)}</span>
-        ${a.where ? `<span class="t-mono">· ${esc(a.where)}</span>` : ""}
-        <span class="t-mono" style="color:var(--fg-2)">${esc(a.meta)}</span>
+        <span class="alert-title t-h1">${esc(a.title)}</span>
+        ${a.where ? `<span class="t-mono alert-where">· ${esc(a.where)}</span>` : ""}
+        <span class="t-mono alert-meta" style="color:var(--fg-2)">${esc(a.meta)}</span>
         <div style="flex:1"></div>
+        ${i === 0 && more > 0 ? `<button type="button" class="btn sm" data-alerts-more="1">+${more} more</button>` : ""}
+        ${i === 0 && state.alertsExpanded && alerts.length > 1 ? `<button type="button" class="btn sm" data-alerts-more="0">Show less</button>` : ""}
         <button type="button" class="btn sm" data-jump="${esc(a.incId)}">${Ic.map()} Jump</button>
-        <button type="button" class="btn ghost icon sm" data-dismiss="${esc(a.id)}">${Ic.close()}</button>
+        <button type="button" class="btn ghost ctl-sm" data-dismiss="${esc(a.id)}" aria-label="Dismiss alert">${Ic.close()}</button>
       </div>`
       )
       .join("");
+    el.querySelectorAll("[data-alerts-more]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.alertsExpanded = btn.dataset.alertsMore === "1";
+        renderAlerts();
+      });
+    });
     el.querySelectorAll("[data-jump]").forEach((btn) => {
       btn.addEventListener("click", () => selectIncident(btn.dataset.jump));
     });
@@ -521,6 +685,15 @@
     const hot = ranked.filter(isHot);
     const hotIds = new Set(hot.map((h) => h.id));
     const rest = ranked.filter((i) => !hotIds.has(i.id));
+    // Miller's Law: show a scannable handful of routine calls, reveal the rest on request.
+    const FEED_CAP = 7;
+    let restShown = rest;
+    if (!state.feedExpanded && rest.length > FEED_CAP) {
+      restShown = rest.slice(0, FEED_CAP);
+      const sel = rest.find((i) => i.id === state.selectedId);
+      if (sel && !restShown.includes(sel)) restShown.push(sel);
+    }
+    const restHidden = rest.length - restShown.length;
     const body = document.getElementById("rail-body");
 
     const rowHtml = (inc) => {
@@ -569,7 +742,7 @@
         }
         ${
           rest.length
-            ? `<div class="section-hdr"><span class="t-label">Active · ${rest.length}</span></div>${rest.map(rowHtml).join("")}`
+            ? `<div class="section-hdr"><span class="t-label">Active · ${rest.length}</span></div>${restShown.map(rowHtml).join("")}${restHidden > 0 ? `<button type="button" class="btn feed-more" data-more="1">Show ${restHidden} more</button>` : state.feedExpanded && rest.length > FEED_CAP ? `<button type="button" class="btn feed-more" data-more="0">Show fewer</button>` : ""}`
             : ranked.length
               ? ""
               : `<p class="t-mono" style="padding:14px;color:var(--fg-3)">No incidents match filters.</p>`
@@ -579,6 +752,12 @@
     body.querySelectorAll(".sort-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.sort = btn.dataset.sort;
+        renderFeed();
+      });
+    });
+    body.querySelectorAll(".feed-more").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.feedExpanded = btn.dataset.more === "1";
         renderFeed();
       });
     });
@@ -668,13 +847,13 @@
     el.hidden = false;
     const p1 = inc.pri === 1;
     el.innerHTML = `
-      <div class="surface" style="width:380px;padding:0;box-shadow:var(--shadow-glow)">
+      <div class="surface insp-card" style="padding:0;box-shadow:var(--shadow-glow)">
         <div style="padding:12px 14px 10px;border-bottom:1px solid var(--br-1);${p1 ? "background:linear-gradient(180deg,var(--p1-soft),transparent)" : ""}">
           <div class="row gap-2" style="align-items:center">
             ${priChip(inc.pri)}
             <span class="t-mono" style="color:var(--fg-2)">#${esc(inc.id)}</span>
             <div style="flex:1"></div>
-            <button type="button" class="btn ghost icon sm" id="insp-close">${Ic.close()}</button>
+            <button type="button" class="btn ghost ctl-sm" id="insp-close" aria-label="Close details">${Ic.close()}</button>
           </div>
           <div style="margin-top:8px" class="t-display" style="font-size:17px">${esc(inc.code)} — ${callTypeTip(inc)}</div>
           <div class="row gap-2" style="margin-top:6px;flex-wrap:wrap">
@@ -685,10 +864,12 @@
         <div style="padding:12px 14px">
           <div class="t-h1" style="font-size:14px">${esc(inc.addr)}</div>
           <div class="t-mono" style="margin-top:4px;color:var(--fg-2)">${esc(inc.div)} · ${esc(inc.status)}</div>
-          <div class="t-body" style="margin-top:8px;font-style:italic;color:var(--fg-1)">${esc(inc.desc)}</div>
-          <div class="div-h" style="margin:12px 0"></div>
-          <div class="t-label">Units on scene</div>
-          <div class="row gap-1" style="margin-top:6px;flex-wrap:wrap">${inc.units.map(unitBadge).join("")}</div>
+          <div class="insp-more">
+            <div class="t-body" style="margin-top:8px;font-style:italic;color:var(--fg-1)">${esc(inc.desc)}</div>
+            <div class="div-h" style="margin:12px 0"></div>
+            <div class="t-label">Units on scene</div>
+            <div class="row gap-1" style="margin-top:6px;flex-wrap:wrap">${inc.units.map(unitBadge).join("")}</div>
+          </div>
         </div>
         <div style="padding:10px 14px;border-top:1px solid var(--br-1);background:var(--bg-2);display:flex;gap:6px;border-radius:0 0 var(--r-3) var(--r-3)">
           <button type="button" class="btn primary sm" id="insp-pin">${Ic.star(inc.pinned)} ${inc.pinned ? "Unpin" : "Pin"}</button>
@@ -725,11 +906,13 @@
     renderInspector();
     renderMapStats();
     fillDivisionSelect();
+    renderPriorityCounts();
   }
 
   /** Lighter path for 90s polls — skip alerts/division rebuild when data shape unchanged. */
   function renderPollLight() {
     renderMapStats();
+    renderPriorityCounts();
     renderMarkers(visibleIncidents());
     renderRail();
     if (state.selectedId && state.calls.some((c) => c.id === state.selectedId)) {
@@ -741,6 +924,7 @@
 
   /** Filters/search — markers + rail + stats only (debounced for search input). */
   function renderFilterLight() {
+    renderPriorityCounts();
     renderMarkers(visibleIncidents());
     renderRail();
     renderMapStats();
@@ -762,7 +946,7 @@
     state.selectedId = id;
     const inc = state.calls.find((c) => c.id === id);
     if (inc?.mapped) {
-      map.setView([inc.lat, inc.lng], 15);
+      map.flyTo([inc.lat, inc.lng], Math.max(map.getZoom(), 15), { duration: 0.6 });
     }
     renderSelectionLight();
     const row = [...document.querySelectorAll(".inc-row")].find((el) => el.dataset.id === id);
@@ -798,6 +982,7 @@
       const on = state.priorities.includes(pv);
       btn.style.opacity = on ? "1" : "0.4";
       btn.style.background = on ? "var(--bg-3)" : "transparent";
+      btn.setAttribute("aria-pressed", String(on));
     });
     renderFilterLight();
   }
@@ -825,10 +1010,7 @@
       state.meta = body.meta || {};
       state.lastFetchedAt = Date.now();
       state.calls = (body.calls || []).map(toViewModel);
-      if (!state.selectedId && state.calls.length) {
-        const first = sortedIncidents(state.calls).find(isHot) || state.calls[0];
-        state.selectedId = first?.id || null;
-      }
+      // Don't auto-open the details card: it would cover the map on first paint.
       if (!mapFitDone) {
         renderAll();
         fitMap(visibleIncidents());
@@ -892,19 +1074,76 @@
         renderRail();
       });
     });
+    /* Fit to calls (right-edge control). */
+    document.getElementById("btn-fit")?.addEventListener("click", () => fitMap(visibleIncidents()));
+
+    /* Progressive disclosure: secondary filters live in one popover. */
+    const filtersBtn = document.getElementById("toggle-filters");
+    const filtersPanel = document.getElementById("filters-panel");
+    const setFiltersOpen = (open) => {
+      if (!filtersPanel || !filtersBtn) return;
+      filtersPanel.hidden = !open;
+      filtersBtn.setAttribute("aria-expanded", String(open));
+      filtersBtn.classList.toggle("on", open);
+    };
+    filtersBtn?.addEventListener("click", () => setFiltersOpen(filtersPanel.hidden));
+    document.addEventListener("click", (e) => {
+      if (filtersPanel && !filtersPanel.hidden && !e.target.closest(".filters-wrap")) setFiltersOpen(false);
+    });
+
+    /* Search: clear button + Enter jumps to the best match. */
+    const searchInput = document.getElementById("search-input");
+    const searchClear = document.getElementById("search-clear");
+    const syncSearchClear = () => {
+      if (searchClear) searchClear.hidden = !searchInput.value;
+    };
+    searchInput.addEventListener("input", syncSearchClear);
+    searchClear?.addEventListener("click", () => {
+      searchInput.value = "";
+      state.query = "";
+      syncSearchClear();
+      renderFilterLight();
+      searchInput.focus();
+    });
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        clearTimeout(searchDebounceTimer);
+        state.query = searchInput.value;
+        renderFilterLight();
+        const best = sortedIncidents(visibleIncidents()).find((i) => i.mapped) || sortedIncidents(visibleIncidents())[0];
+        if (best) selectIncident(best.id);
+      } else if (e.key === "Escape") {
+        searchInput.blur();
+      }
+    });
+
+    /* Familiar shortcuts: "/" or Cmd/Ctrl+K focuses search, Esc closes overlays. */
     document.addEventListener("keydown", (e) => {
+      const typing = /^(input|textarea|select)$/i.test(e.target?.tagName || "");
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        document.getElementById("search-input").focus();
+        searchInput.focus();
+      } else if (e.key === "/" && !typing) {
+        e.preventDefault();
+        searchInput.focus();
+      } else if (e.key === "Escape" && !typing) {
+        if (filtersPanel && !filtersPanel.hidden) {
+          setFiltersOpen(false);
+        } else if (state.selectedId) {
+          state.selectedId = null;
+          renderSelectionLight();
+        }
       }
     });
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     initMap();
+    map.on("zoomend", () => renderMarkers(visibleIncidents()));
     bindUi();
     applyMapChrome();
     loadCalls();
     pollTimer = setInterval(() => loadCalls(), POLL_MS);
+    setInterval(renderMapStats, 15000); // keep "Updated Ns ago" honest between polls
   });
 })();

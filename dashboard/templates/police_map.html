@@ -8,8 +8,13 @@
   <link rel="stylesheet" href="/static/police_desk_ops.css" />
   <style>
     /* Full-height map below global site header (no site footer on this view) */
-    .site-chrome-main { display: flex; flex-direction: column; min-height: 0; }
-    .site-chrome-main #app { flex: 1; min-height: 0; width: 100%; }
+    /* Pin the layout to the viewport so the map + its controls never extend below the fold
+       (the feed's height must not grow the page; html/body are overflow:hidden). */
+    body.site-chrome-body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+    .site-chrome-main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .site-chrome-main #app { flex: 1; min-height: 0; width: 100%; height: auto; }
+    .site-chrome-main .main-grid { min-height: 0; }
+    .site-chrome-main .map-col, .site-chrome-main #right-rail { min-height: 0; }
   </style>
 {% endblock %}
 {% block content %}
@@ -21,45 +26,69 @@
         <div id="map" role="application" aria-label="Map of active police calls"></div>
 
         <div id="filter-bar">
-          <div class="surface" style="display:flex;align-items:center;gap:8px;padding:6px 10px 6px 12px;width:min(360px,42vw)">
-            <span style="color:var(--fg-3)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></span>
-            <input id="search-input" type="search" placeholder="search address, type, unit, or incident #…"
-              style="flex:1;background:transparent;border:0;outline:0;color:var(--fg-0);font-size:13px;font-family:var(--font-ui)" />
-            <span class="kbd">⌘K</span>
+          <div class="surface search-box">
+            <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></span>
+            <input id="search-input" type="search" autocomplete="off" aria-label="Search calls by address, type, unit, or incident number"
+              placeholder="Search address, type, unit, or incident #" />
+            <button type="button" id="search-clear" class="search-clear" aria-label="Clear search" hidden>&times;</button>
+            <span class="kbd" aria-hidden="true">/</span>
           </div>
-          <div class="surface" style="display:flex;padding:4px;gap:0">
-            <button type="button" class="btn sm pri-btn" data-pri="1"><span class="sdot" style="background:var(--p1)"></span><span class="t-mono">P1</span></button>
-            <button type="button" class="btn sm pri-btn" data-pri="2"><span class="sdot" style="background:var(--p2)"></span><span class="t-mono">P2</span></button>
-            <button type="button" class="btn sm pri-btn" data-pri="3"><span class="sdot" style="background:var(--p3)"></span><span class="t-mono">P3</span></button>
-            <button type="button" class="btn sm pri-btn" data-pri="4"><span class="sdot" style="background:var(--p4)"></span><span class="t-mono">P4</span></button>
+
+          <!-- Priority chips double as the legend: same color, label and count as the map + feed. -->
+          <div class="surface pri-group" role="group" aria-label="Filter by priority">
+            <button type="button" class="pri-btn" data-pri="1" aria-pressed="true" title="Priority 1 · Critical"><span class="sdot" style="background:var(--p1)"></span><span class="t-mono">P1</span><span class="pri-name">Critical</span><span class="pri-count" id="pri-count-1">0</span></button>
+            <button type="button" class="pri-btn" data-pri="2" aria-pressed="true" title="Priority 2 · Urgent"><span class="sdot" style="background:var(--p2)"></span><span class="t-mono">P2</span><span class="pri-name">Urgent</span><span class="pri-count" id="pri-count-2">0</span></button>
+            <button type="button" class="pri-btn" data-pri="3" aria-pressed="true" title="Priority 3 · Standard"><span class="sdot" style="background:var(--p3)"></span><span class="t-mono">P3</span><span class="pri-name">Standard</span><span class="pri-count" id="pri-count-3">0</span></button>
+            <button type="button" class="pri-btn" data-pri="4" aria-pressed="true" title="Priority 4 · Routine"><span class="sdot" style="background:var(--p4)"></span><span class="t-mono">P4</span><span class="pri-name">Routine</span><span class="pri-count" id="pri-count-4">0</span></button>
           </div>
-          <button type="button" class="btn sm map-toggle on" id="toggle-clusters" title="Show division cluster boxes">Clusters</button>
-          <button type="button" class="btn sm map-toggle on" id="toggle-legend" title="Show map legend">Legend</button>
-          <select id="filter-division" class="btn sm" style="font-family:var(--font-ui);max-width:140px"></select>
-          <button type="button" class="btn sm on" id="hide-routine">✓ Hide routine</button>
+
+          <!-- Less-used controls are tucked away (progressive disclosure). -->
+          <div class="filters-wrap">
+            <button type="button" class="btn surface filters-btn" id="toggle-filters" aria-expanded="false" aria-controls="filters-panel">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 4h12M4 8h8M6 12h4"/></svg>
+              <span class="filters-label">Filters</span><span class="filters-badge" id="filters-badge" hidden></span>
+            </button>
+            <div id="filters-panel" class="surface" hidden>
+              <label class="fp-field">
+                <span class="t-label">Division</span>
+                <select id="filter-division" class="btn" style="font-family:var(--font-ui)"></select>
+              </label>
+              <div class="fp-group">
+                <span class="t-label">Calls</span>
+                <button type="button" class="btn on" id="hide-routine">✓ Hide routine (P4)</button>
+              </div>
+              <div class="fp-group">
+                <span class="t-label">Map</span>
+                <button type="button" class="btn map-toggle on" id="toggle-clusters" title="Dashed boxes around divisions with 2+ urgent calls">Hotspot boxes</button>
+                <button type="button" class="btn map-toggle on" id="toggle-legend" title="Show what marker size and halos mean">Legend</button>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div id="zoom-controls" class="surface">
-          <button type="button" class="btn ghost icon sm" id="zoom-in" title="Zoom in">+</button>
-          <button type="button" class="btn ghost icon sm" id="zoom-out" title="Zoom out">−</button>
+        <!-- Large targets on the right edge, where the pointer already is (Fitts). -->
+        <div id="map-controls">
+          <div id="zoom-controls" class="surface">
+            <button type="button" class="btn ghost ctl" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+            <span class="div-h"></span>
+            <button type="button" class="btn ghost ctl" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+          </div>
+          <button type="button" class="btn surface ctl" id="btn-fit" title="Fit all calls in view" aria-label="Fit all calls in view">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="2.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>
+          </button>
         </div>
 
         <div id="inspector" hidden></div>
 
-        <div id="map-legend" class="surface">
-          <div class="t-label" style="margin-bottom:8px">Legend</div>
-          <div class="t-mono" style="color:var(--fg-2);margin-bottom:4px">color = priority</div>
-          <div class="row gap-2" style="margin-bottom:8px">
-            <span class="row gap-1"><span class="sdot" style="background:var(--p1)"></span><span class="t-mono">P1</span></span>
-            <span class="row gap-1"><span class="sdot" style="background:var(--p2)"></span><span class="t-mono">P2</span></span>
-            <span class="row gap-1"><span class="sdot" style="background:var(--p3)"></span><span class="t-mono">P3</span></span>
-            <span class="row gap-1"><span class="sdot" style="background:var(--p4)"></span><span class="t-mono">P4</span></span>
+        <div id="map-info">
+          <div id="map-stats" class="surface" role="status" aria-live="polite"></div>
+          <div id="map-legend" class="surface">
+            <div class="lg-group"><span class="lg-key"><span class="mk-sample p1"></span><span class="mk-sample p1 big"></span></span><span>size = units on scene</span></div>
+            <div class="lg-group"><span class="lg-key"><span class="mk-sample halo"></span></span><span>pulsing halo = newsworthy</span></div>
+            <div class="lg-group"><span class="lg-key"><span class="mk-sample bubble">6</span></span><span>number = grouped routine calls</span></div>
+            <div class="lg-group"><span class="lg-key"><span class="mk-sample box"></span></span><span>dashed box = urgent hotspot</span></div>
           </div>
-          <div class="t-mono" style="color:var(--fg-2);margin-bottom:4px">size = unit count</div>
-          <div class="t-mono" style="color:var(--fg-2)">pulsing halo = newsworthy · dashed box = cluster</div>
         </div>
-
-        <div id="map-stats" class="surface"></div>
         <button type="button" class="btn sm show-rail-fab surface" id="show-rail-fab" hidden title="Show feed panel">Show panel</button>
       </div>
 
